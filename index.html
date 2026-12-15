@@ -82,11 +82,7 @@ function render(){
   body.textContent="";setProg(Math.min(screen,4));
   if(screen===1){
     body.append(el("h2",{text:"Besoin d'un conseil ?"}),
-      el("button",{class:"opt main",text:"Appeler un vendeur",onclick:()=>{screen=2;render();}}),
-      el("button",{class:"opt",text:"Je regarde seul",onclick:()=>{screen=0;render();}}));
-  } else if(screen===0){
-    body.append(el("h2",{text:"Bonne visite !"}),el("p",{class:"muted",text:"Le totem reste à votre disposition à l'entrée."}),
-      el("button",{class:"opt",text:"Retour à l'accueil",onclick:()=>{screen=1;render();}}));
+      el("button",{class:"opt main",text:"Appeler un vendeur",onclick:()=>{screen=2;render();}}));
   } else if(screen===2){
     body.append(el("h2",{text:"C'est pour qui ?"}));
     ["Pour moi","Pour un enfant","Un modèle précis"].forEach(t=>body.append(el("button",{class:"opt",text:t,onclick:()=>{form.pour=t;screen=3;render();}})));
