@@ -1,0 +1,125 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Sonnette conseil · JD Sports</title>
+<style>
+:root{--bg:#f4f4f2;--card:#fff;--ink:#111;--mute:#666;--yel:#ffd200;--line:#e2e2de;--grn:#2e9e6b;--soft:#efefeb}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.4 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+button{font:inherit;cursor:pointer}
+.wrap{max-width:520px;margin:0 auto;padding:16px 16px 40px}
+.prog{display:flex;gap:6px;margin-bottom:12px}
+.prog i{flex:1;height:6px;border-radius:3px;background:var(--line)}
+.prog i.on{background:var(--yel)}
+.tabl{background:#111;border-radius:28px;padding:10px}
+.scr{background:var(--card);border-radius:20px;overflow:hidden}
+.scr header{background:var(--yel);color:#111;font-weight:900;text-align:center;padding:12px;font-size:18px}
+.scr .body{padding:20px 18px 24px}
+.scr h2{margin:0 0 14px;font-size:22px;text-align:center}
+.opt{display:block;width:100%;text-align:center;border:2px solid var(--line);background:var(--soft);color:var(--ink);border-radius:14px;padding:14px;margin-top:10px;font-weight:700;font-size:16px}
+.opt.main{background:#111;color:var(--yel);border-color:#111}
+.opt:disabled{opacity:.4}
+.chips{display:flex;flex-wrap:wrap;gap:8px}
+.chips button{flex:1 1 auto;border:2px solid var(--line);background:var(--soft);color:var(--ink);border-radius:999px;padding:10px 14px;font-weight:700}
+.chips button.sel{background:#111;color:var(--yel);border-color:#111}
+.lab{font-size:12px;font-weight:800;letter-spacing:.6px;color:var(--mute);margin:16px 0 8px;text-transform:uppercase}
+.step{display:flex;align-items:center;justify-content:center;gap:16px}
+.step button{width:46px;height:46px;border-radius:50%;border:0;background:#111;color:var(--yel);font-size:24px;font-weight:700}
+.step output{font-size:32px;font-weight:900;min-width:70px;text-align:center}
+.wait{text-align:center;padding:10px 0}
+.wait .n{font-size:56px;font-weight:900;line-height:1}
+.wait .u{font-size:16px;color:var(--mute)}
+.pill{display:inline-block;background:var(--soft);border-radius:999px;padding:6px 12px;font-weight:700;font-size:14px;margin-top:10px}
+.ok{background:var(--grn);color:#fff;border-radius:14px;padding:14px;text-align:center;font-weight:800;font-size:18px;margin-top:14px}
+.muted{color:var(--mute);font-size:14px;text-align:center}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="prog" id="prog"><i></i><i></i><i></i><i></i></div>
+  <div class="tabl"><div class="scr"><header>JD</header><div class="body" id="tBody"></div></div></div>
+  <p class="muted">Simulation pour un projet d'étude : aucune donnée personnelle n'est demandée.</p>
+</div>
+<script>
+const BASE="https://ntfy.sh", TOPIC="jd-sonnette-7yw1jtw4bm0xux", REP=TOPIC+"-rep";
+const el=(t,p,k)=>{const e=document.createElement(t);if(p)for(const a in p){if(a==="class")e.className=p[a];else if(a==="text")e.textContent=p[a];else if(a.startsWith("on"))e.addEventListener(a.slice(2),p[a]);else e.setAttribute(a,p[a]);}(k||[]).forEach(c=>e.append(c));return e;};
+const form={pour:"",usage:"",pointure:38,budget:""};
+let screen=1,myId=null,eta=1,ahead=0,status="waiting",later=false,poll=null,busy=false;
+const body=document.getElementById("tBody");
+function setProg(n){[...document.getElementById("prog").children].forEach((i,k)=>i.className=k<n?"on":"");}
+
+async function recent(topic){
+  const r=await fetch(BASE+"/"+topic+"/json?poll=1&since=15m"); if(!r.ok) throw new Error("http "+r.status);
+  const t=await r.text();
+  return t.split("\n").filter(Boolean).map(l=>{try{return JSON.parse(l);}catch(e){return null;}}).filter(m=>m&&m.event==="message");
+}
+async function submit(){
+  if(busy) return; busy=true; render();
+  try{
+    let req=[],arr=[]; try{ req=await recent(TOPIC); arr=await recent(REP); }catch(e){}
+    ahead=Math.max(0,req.length-arr.filter(m=>(m.message||"").startsWith("arrive")).length);
+    eta=ahead===0?1:ahead*4;
+    myId="r"+Date.now().toString(36)+Math.random().toString(36).slice(2,5);
+    const msg=form.pour+" · usage : "+form.usage+" · pointure "+form.pointure+" · "+form.budget+" · attente annoncée "+eta+" min";
+    const r=await fetch(BASE,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({
+      topic:TOPIC,title:"Nouvelle demande",message:msg,priority:4,tags:["bell"],
+      actions:[{action:"http",label:"J'arrive",url:BASE+"/"+REP,method:"POST",body:"arrive "+myId,clear:true}]})});
+    if(!r.ok) throw new Error("http "+r.status);
+    screen=4;status="waiting";later=false;busy=false;startPoll();render();
+  }catch(e){ busy=false; screen=3; render(); body.append(el("p",{class:"muted",text:"Envoi impossible. Vérifiez votre connexion et réessayez."})); }
+}
+function startPoll(){
+  if(poll) clearInterval(poll);
+  poll=setInterval(async()=>{
+    try{ const m=await recent(REP); if(m.some(x=>(x.message||"").trim()==="arrive "+myId)){ status="coming"; clearInterval(poll); poll=null; render(); } }catch(e){}
+  },4000);
+}
+function render(){
+  body.textContent="";setProg(Math.min(screen,4));
+  if(screen===1){
+    body.append(el("h2",{text:"Besoin d'un conseil ?"}),
+      el("button",{class:"opt main",text:"Appeler un vendeur",onclick:()=>{screen=2;render();}}),
+      el("button",{class:"opt",text:"Je regarde seul",onclick:()=>{screen=0;render();}}));
+  } else if(screen===0){
+    body.append(el("h2",{text:"Bonne visite !"}),el("p",{class:"muted",text:"Le totem reste à votre disposition à l'entrée."}),
+      el("button",{class:"opt",text:"Retour à l'accueil",onclick:()=>{screen=1;render();}}));
+  } else if(screen===2){
+    body.append(el("h2",{text:"C'est pour qui ?"}));
+    ["Pour moi","Pour un enfant","Un modèle précis"].forEach(t=>body.append(el("button",{class:"opt",text:t,onclick:()=>{form.pour=t;screen=3;render();}})));
+  } else if(screen===3){
+    body.append(el("h2",{text:"Dites-nous en plus"}),el("div",{class:"lab",text:"Usage"}));
+    const u=el("div",{class:"chips"});["Ville","Sport","Les deux"].forEach(t=>u.append(el("button",{class:form.usage===t?"sel":"",text:t,onclick:()=>{form.usage=t;render();}})));body.append(u);
+    body.append(el("div",{class:"lab",text:"Pointure"}));
+    const out=el("output",{text:String(form.pointure)});
+    body.append(el("div",{class:"step"},[el("button",{text:"−","aria-label":"Moins",onclick:()=>{form.pointure=Math.max(20,form.pointure-1);out.textContent=form.pointure;}}),out,el("button",{text:"+","aria-label":"Plus",onclick:()=>{form.pointure=Math.min(50,form.pointure+1);out.textContent=form.pointure;}})]));
+    body.append(el("div",{class:"lab",text:"Budget"}));
+    const g=el("div",{class:"chips"});["Moins de 60 €","60 à 100 €","100 à 150 €","Plus de 150 €"].forEach(t=>g.append(el("button",{class:form.budget===t?"sel":"",text:t,onclick:()=>{form.budget=t;render();}})));body.append(g);
+    const ok=form.usage&&form.budget;
+    body.append(el("button",{class:"opt main",text:busy?"Envoi…":"Valider",disabled:(!ok||busy)?"disabled":null,onclick:submit}));
+    if(!(!ok||busy)) body.lastChild.removeAttribute("disabled");
+  } else if(screen===4){
+    if(status==="coming"){
+      body.append(el("h2",{text:"Un vendeur arrive !"}),el("div",{class:"ok",text:"Il a votre fiche : pointure "+form.pointure+", "+form.budget}),el("p",{class:"muted",text:"Restez près de l'entrée, il vous rejoint."}),
+        el("button",{class:"opt",text:"Nouvelle demande",onclick:reset}));
+    } else if(later){
+      body.append(el("h2",{text:"À tout à l'heure"}),el("p",{style:"text-align:center",text:"Votre place est gardée. Revenez dans environ "+eta+" min."}),
+        el("p",{class:"muted",text:"Vous pouvez faire un tour dans d'autres magasins en attendant."}),
+        el("button",{class:"opt",text:"Je suis de retour",onclick:()=>{later=false;render();}}));
+    } else {
+      body.append(el("h2",{text:"Votre attente"}),
+        el("div",{class:"wait"},[el("div",{class:"n",text:String(eta)}),el("div",{class:"u",text:eta>1?"minutes estimées":"minute estimée"}),el("span",{class:"pill",text:(ahead+1)+(ahead===0?"er":"e")+" dans la file"})]),
+        el("button",{class:"opt main",text:"Je patiente"}),
+        el("button",{class:"opt",text:"Je reviens plus tard",onclick:()=>{later=true;render();}}),
+        el("button",{class:"opt",style:"border-style:dashed",text:"Nouvelle demande (démo)",onclick:reset}));
+    }
+  }
+}
+function reset(){ if(poll){clearInterval(poll);poll=null;} screen=1;status="waiting";later=false;myId=null;render(); }
+render();
+</script>
+</body>
+</html>
